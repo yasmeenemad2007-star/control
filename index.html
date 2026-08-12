@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temper-IT - نظام المراقبة والتنبيه الذكي</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- MQTT.js Library -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    
+    <!-- Chart.js for Live Graphing -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts (Cairo) -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0b1120;
+            color: #f1f5f9;
+        }
+        .bg-card {
+            background-color: #151e32;
+        }
+        .bg-card-border {
+            border-color: #1e293b;
+        }
+        .glow-normal {
+            text-shadow: 0 0 20px rgba(52, 211, 153, 0.4);
+        }
+        .glow-alert {
+            text-shadow: 0 0 25px rgba(244, 63, 94, 0.8);
+            animation: pulse-red 1s infinite alternate;
+        }
+        @keyframes pulse-red {
+            0% { color: #f43f5e; opacity: 1; }
+            100% { color: #fda4af; opacity: 0.7; }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <header class="bg-[#0f172a] border-b border-slate-800 sticky top-0 z-40 shadow-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
+            
+            <!-- Left Header: Admin Login Button -->
+            <div class="flex items-center gap-3">
+                <button id="adminLoginBtn" onclick="toggleLoginModal(true)" class="bg-[#1e293b] hover:bg-slate-700 text-cyan-400 border border-cyan-500/30 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-md">
+                    <i class="fa-solid fa-user-gear text-cyan-400"></i>
+                    <span id="adminStatusText">دخول الأدمن</span>
+                </button>
+            </div>
+
+            <!-- Center Header: Navigation Menu -->
+            <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-300">
+                <a href="#" class="text-cyan-400 border-b-2 border-cyan-400 pb-1">لوحة المراقبة الحية</a>
+                <a href="#" class="hover:text-cyan-400 transition-colors">الرئيسية</a>
+                <a href="#" class="hover:text-cyan-400 transition-colors">القطاعات المستهدفة</a>
+                <a href="#" class="hover:text-cyan-400 transition-colors">المنتجات</a>
+                <a href="#" class="hover:text-cyan-400 transition-colors">طلب الجهاز</a>
+            </nav>
+
+            <!-- Right Header: Logo & Branding -->
+            <div class="flex items-center gap-3">
+                <div class="text-right">
+                    <h1 class="text-xl font-extrabold text-white tracking-wide flex items-center gap-1 font-mono">
+                        Temper-IT
+                    </h1>
+                    <p class="text-[11px] text-slate-400 font-medium">نظام المراقبة والتنبيه الذكي</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 text-xl shadow-lg shadow-cyan-500/10">
+                    <i class="fa-solid fa-temperature-half"></i>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-grow">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- LEFT PANEL: Main Sensor Display & Realtime Chart (8 Cols) -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- Main Temperature Card -->
+                <div id="mainTempCard" class="bg-card border bg-card-border rounded-2xl p-6 shadow-2xl relative overflow-hidden transition-all duration-300">
+                    
+                    <!-- Top Status Badge -->
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+                        <div id="statusPill" class="px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            <span id="statusPillText">الحساس متصل ويعمل بانتظام</span>
+                        </div>
+                        <div class="text-xs text-slate-400 flex items-center gap-2">
+                            <i class="fa-solid fa-arrows-rotate animate-spin text-cyan-400"></i>
+                            تحديث تلقائي مستمر عبر الإنترنت
+                        </div>
+                    </div>
+
+                    <!-- Telemetry Badges Grid -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+                        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+                            <span class="text-xs text-slate-400 font-medium">حالة التغذية الكهربائية:</span>
+                            <span class="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                                مستقرة (220V) <i class="fa-solid fa-bolt text-amber-400"></i>
+                            </span>
+                        </div>
+                        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+                            <span class="text-xs text-slate-400 font-medium">قوة إشارة Wi-Fi:</span>
+                            <span id="wifiSignalText" class="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                                ممتاز (95%) <i class="fa-solid fa-wifi text-cyan-400"></i>
+                            </span>
+                        </div>
+                        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+                            <span class="text-xs text-slate-400 font-medium">التزامن السحابي:</span>
+                            <span class="text-xs font-bold text-cyan-400 flex items-center gap-1">
+                                متصل (Active) <i class="fa-solid fa-cloud text-cyan-400"></i>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Big Temperature Gauge Display -->
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-8 text-center relative overflow-hidden shadow-inner">
+                        <p class="text-sm font-bold text-slate-300 mb-2">قراءة الحساس الحالية</p>
+                        
+                        <div class="flex items-center justify-center my-2">
+                            <span id="currentTempDisplay" class="text-6xl sm:text-7xl font-black font-mono text-emerald-400 glow-normal tracking-tight transition-all duration-300">
+                                3.7°C
+                            </span>
+                        </div>
+
+                        <div class="mt-4 inline-block bg-slate-800/80 border border-slate-700 px-4 py-1.5 rounded-lg text-xs text-slate-300 font-semibold">
+                            النطاق المسموح به حالياً: <span id="currentRangeText" class="text-cyan-400 font-bold font-mono">2.0°C - 8.0°C</span>
+                        </div>
+                    </div>
+
+                    <!-- Live Chart Container -->
+                    <div class="mt-6 pt-6 border-t border-slate-800/80">
+                        <div class="flex justify-between items-center mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                                <h3 class="text-sm font-bold text-white">سجل درجات الحرارة (آخر الدقائق)</h3>
+                            </div>
+                            <span class="text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-2 py-0.5 rounded">Live •</span>
+                        </div>
+                        <div class="h-56 w-full">
+                            <canvas id="tempChart"></canvas>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: Settings & Simulation Tools (4 Cols) -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <!-- Range Settings Card -->
+                <div class="bg-card border bg-card-border rounded-2xl p-6 shadow-xl">
+                    <h2 class="text-md font-bold text-white mb-4 flex items-center gap-2 border-b border-slate-800 pb-3">
+                        <i class="fa-solid fa-sliders text-cyan-400"></i> إعدادات رينج الحرارة المسموح
+                    </h2>
+
+                    <form id="rangeForm" onsubmit="saveTemperatureRange(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-2">الحد الأدنى للحرارة (Min Temp °C):</label>
+                            <input type="number" id="minTempInput" step="0.1" value="2.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-2">الحد الأقصى للحرارة (Max Temp °C):</label>
+                            <input type="number" id="maxTempInput" step="0.1" value="8.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-cyan-600/20 text-sm flex items-center justify-center gap-2 mt-2">
+                            <i class="fa-solid fa-floppy-disk"></i> حفظ نطاق درجات الحرارة
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Simulation Tools Card -->
+                <div class="bg-card border bg-card-border rounded-2xl p-6 shadow-xl">
+                    <h2 class="text-md font-bold text-white mb-4 flex items-center gap-2 border-b border-slate-800 pb-3">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i> أدوات المحاكاة والاختبار
+                    </h2>
+
+                    <div class="space-y-3">
+                        <button onclick="simulateTemperature(12.5)" class="w-full bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-800/80 font-bold py-3 rounded-xl transition-all text-xs flex items-center justify-between px-4">
+                            <span>رفع الحرارة (محاكاة عطل التبريد)</span>
+                            <i class="fa-solid fa-temperature-arrow-up text-rose-400 text-base"></i>
+                        </button>
+
+                        <button onclick="simulateTemperature(-2.0)" class="w-full bg-cyan-950/80 hover:bg-cyan-900 text-cyan-200 border border-cyan-800/80 font-bold py-3 rounded-xl transition-all text-xs flex items-center justify-between px-4">
+                            <span>خفض الحرارة (محاكاة التجميد الزائد)</span>
+                            <i class="fa-solid fa-snowflake text-cyan-400 text-base"></i>
+                        </button>
+
+                        <button onclick="simulateDisconnect()" class="w-full bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-800/80 font-bold py-3 rounded-xl transition-all text-xs flex items-center justify-between px-4">
+                            <span>قطع الكهرباء / النت عن الحساس</span>
+                            <i class="fa-solid fa-power-off text-amber-400 text-base"></i>
+                        </button>
+
+                        <button onclick="resetSimulation()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-3 rounded-xl transition-all text-xs flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-rotate-right text-cyan-400"></i>
+                            إعادة ضبط الحساس للوضع الطبيعي
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Admin Login Modal Overlay -->
+    <div id="loginModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-all duration-300">
+        <div class="bg-card border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-lock text-cyan-400"></i> تسجيل دخول الأدمن
+                </h3>
+                <button onclick="toggleLoginModal(false)" class="text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">اسم المستخدم</label>
+                    <input type="text" id="loginUser" value="admin" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">كلمة السر</label>
+                    <input type="password" id="loginPass" value="admin123" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2.5 rounded-xl transition-all shadow-md text-sm">
+                    تسجيل الدخول
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Global State Variables
+        let mqttClient = null;
+        let chart = null;
+        let isAdminLoggedIn = false;
+        let isSimulation = false;
+        
+        let minTemp = 2.0;
+        let maxTemp = 8.0;
+        let currentTemp = 3.7;
+
+        let audioContext = null;
+
+        // Initialize App on DOM Load
+        window.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            initMQTT();
+            requestNotificationPermission();
+        });
+
+        // Initialize Chart.js
+        function initChart() {
+            const ctx = document.getElementById('tempChart').getContext('2d');
+            
+            const initialLabels = ['18:41', '18:53', '19:05', '19:17', '19:29', '19:57'];
+            const initialData = [3.8, 3.7, 3.6, 3.7, 3.8, 3.7];
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: initialLabels,
+                    datasets: [{
+                        label: 'درجة الحرارة (°C)',
+                        data: initialData,
+                        borderColor: '#10b981',
+                        borderWidth: 2.5,
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#10b981'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: '#1e293b' },
+                            ticks: { color: '#64748b', font: { family: 'Cairo' } }
+                        },
+                        y: {
+                            min: -5,
+                            max: 15,
+                            grid: { color: '#1e293b' },
+                            ticks: { color: '#64748b', font: { family: 'Cairo' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Initialize MQTT WebSockets Connection
+        function initMQTT() {
+            const clientId = 'web_temperit_' + Math.random().toString(16).substr(2, 8);
+            const connectUrl = 'wss://broker.hivemq.com:8884/mqtt';
+
+            try {
+                mqttClient = mqtt.connect(connectUrl, {
+                    clientId: clientId,
+                    clean: true,
+                    connectTimeout: 4000
+                });
+
+                mqttClient.on('connect', () => {
+                    console.log('Connected to HiveMQ MQTT');
+                    mqttClient.subscribe('temperit/sensor/telemetry');
+                    mqttClient.subscribe('temperit/sensor/status');
+                });
+
+                mqttClient.on('message', (topic, payload) => {
+                    if (isSimulation) return; // Skip if user is running test simulation
+                    
+                    try {
+                        const data = JSON.parse(payload.toString());
+                        if (data.temp !== undefined) {
+                            updateDashboard(data.temp);
+                        }
+                    } catch (e) {
+                        console.error('JSON Parse Error:', e);
+                    }
+                });
+
+            } catch (err) {
+                console.error('MQTT Connection Error:', err);
+            }
+        }
+
+        // Update Dashboard Data & Trigger Alerts
+        function updateDashboard(temp) {
+            currentTemp = temp;
+            const tempDisplay = document.getElementById('currentTempDisplay');
+            const mainCard = document.getElementById('mainTempCard');
+            const statusPill = document.getElementById('statusPill');
+            const statusPillText = document.getElementById('statusPillText');
+
+            tempDisplay.innerText = temp.toFixed(1) + '°C';
+
+            // Check range violation
+            const isAlert = (temp < minTemp || temp > maxTemp);
+
+            if (isAlert) {
+                tempDisplay.className = "text-6xl sm:text-7xl font-black font-mono text-rose-500 glow-alert tracking-tight transition-all duration-300";
+                mainCard.className = "bg-card border-2 border-rose-500/80 rounded-2xl p-6 shadow-2xl relative overflow-hidden transition-all duration-300 bg-rose-950/10";
+                statusPill.className = "px-4 py-1.5 rounded-full text-xs font-bold bg-rose-500/20 border border-rose-500 text-rose-400 flex items-center gap-2 animate-pulse";
+                statusPillText.innerText = "تنبيه: درجة الحرارة خارج النطاق المسموح!";
+
+                // Trigger Audio Siren & Web Notification
+                playAlarmSound();
+                sendWebNotification(`خطر! درجة الحرارة الآن (${temp.toFixed(1)}°C) خارج النطاق (${minTemp}°C - ${maxTemp}°C)`);
+            } else {
+                tempDisplay.className = "text-6xl sm:text-7xl font-black font-mono text-emerald-400 glow-normal tracking-tight transition-all duration-300";
+                mainCard.className = "bg-card border bg-card-border rounded-2xl p-6 shadow-2xl relative overflow-hidden transition-all duration-300";
+                statusPill.className = "px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center gap-2";
+                statusPillText.innerText = "الحساس متصل ويعمل بانتظام";
+            }
+
+            // Update Chart.js Data
+            const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+            chart.data.labels.push(nowTime);
+            chart.data.datasets[0].data.push(temp);
+
+            if (isAlert) {
+                chart.data.datasets[0].borderColor = '#f43f5e';
+                chart.data.datasets[0].pointBackgroundColor = '#f43f5e';
+            } else {
+                chart.data.datasets[0].borderColor = '#10b981';
+                chart.data.datasets[0].pointBackgroundColor = '#10b981';
+            }
+
+            if (chart.data.labels.length > 8) {
+                chart.data.labels.shift();
+                chart.data.datasets[0].data.shift();
+            }
+            chart.update();
+        }
+
+        // Save Min / Max Range Settings
+        function saveTemperatureRange(e) {
+            e.preventDefault();
+            minTemp = parseFloat(document.getElementById('minTempInput').value);
+            maxTemp = parseFloat(document.getElementById('maxTempInput').value);
+
+            document.getElementById('currentRangeText').innerText = `${minTemp.toFixed(1)}°C - ${maxTemp.toFixed(1)}°C`;
+
+            // Publish update to ESP32 over MQTT
+            if (mqttClient && mqttClient.connected) {
+                mqttClient.publish('temperit/sensor/config', `SET_RANGE:${minTemp},${maxTemp}`);
+            }
+
+            alert('تم حفظ إعدادات رينج الحرارة بنجاح وإرسالها للجهاز!');
+            updateDashboard(currentTemp);
+        }
+
+        // Simulation Functions
+        function simulateTemperature(val) {
+            isSimulation = true;
+            updateDashboard(val);
+        }
+
+        function simulateDisconnect() {
+            isSimulation = true;
+            document.getElementById('statusPillText').innerText = "الحساس غير متصل! (انقطاع الاتصال)";
+            document.getElementById('statusPill').className = "px-4 py-1.5 rounded-full text-xs font-bold bg-amber-500/20 border border-amber-500 text-amber-400 flex items-center gap-2";
+            document.getElementById('currentTempDisplay').innerText = "--.-°C";
+        }
+
+        function resetSimulation() {
+            isSimulation = false;
+            updateDashboard(3.7);
+        }
+
+        // Web Audio Synthesizer Alarm Sound
+        function playAlarmSound() {
+            try {
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(880, audioContext.currentTime); // A5 note
+                osc.frequency.exponentialRampToValueAtTime(440, audioContext.currentTime + 0.3);
+
+                gain.gain.setValueAtTime(0.3, audioContext.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+
+                osc.start();
+                osc.stop(audioContext.currentTime + 0.3);
+            } catch (e) {
+                console.log('Audio Context waiting for user click.');
+            }
+        }
+
+        // Push Notifications Setup
+        function requestNotificationPermission() {
+            if ("Notification" in window && Notification.permission !== "granted") {
+                Notification.requestPermission();
+            }
+        }
+
+        function sendWebNotification(msg) {
+            if ("Notification" in window && Notification.permission === "granted") {
+                new Notification("Temper-IT تنبيه حراري", {
+                    body: msg,
+                    icon: "https://cdn-icons-png.flaticon.com/512/1684/1684375.png"
+                });
+            }
+        }
+
+        // Admin Login Modal Toggle
+        function toggleLoginModal(show) {
+            const modal = document.getElementById('loginModal');
+            if (show) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+            } else {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+            }
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const u = document.getElementById('loginUser').value;
+            const p = document.getElementById('loginPass').value;
+
+            if (u === 'admin' && p === 'admin123') {
+                isAdminLoggedIn = true;
+                document.getElementById('adminStatusText').innerText = "أهلاً الأدمن (مُسجل)";
+                document.getElementById('adminLoginBtn').className = "bg-emerald-950/80 text-emerald-400 border border-emerald-500/40 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2";
+                toggleLoginModal(false);
+                alert('تم تسجيل دخول الأدمن بنجاح!');
+            } else {
+                alert('اسم المستخدم أو كلمة السر غير صحيحة!');
+            }
+        }
+    </script>
+</body>
+</html>

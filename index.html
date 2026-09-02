@@ -444,45 +444,38 @@
             updateDashboard(3.7);
         }
 
-        // Web Audio Synthesizer Alarm Sound (صوت تنبيه عميق ورزين)
+        // Web Audio Synthesizer Alarm Sound (نغمة إشعار قياسية - بيب بيب)
         function playAlarmSound() {
             try {
                 if (!audioContext) {
                     audioContext = new (window.AudioContext || window.webkitAudioContext)();
                 }
-                
+
                 const now = audioContext.currentTime;
 
-                // إنشاء مولدين للصوت لتكوين نغمة هارمونية عميقة ومتوازنة (Deep Warm Tone)
-                const osc1 = audioContext.createOscillator();
-                const osc2 = audioContext.createOscillator();
-                const gain = audioContext.createGain();
+                // نغمة تنبيه كلاسيكية: بيبتين سريعتين متتاليتين (زي إشعارات الموبايل)
+                function beep(startTime, freq) {
+                    const osc = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
 
-                // استخدام موجات جيبية ناعمة وعميقة (Sine Waves) لتجنب حدوث أي حِدّة
-                osc1.type = 'sine';
-                osc2.type = 'sine';
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, startTime);
 
-                // ترددات منخفضة وعميقة (164Hz - E3 & 246Hz - B3)
-                osc1.frequency.setValueAtTime(164.81, now); 
-                osc2.frequency.setValueAtTime(246.94, now);
+                    gain.gain.setValueAtTime(0, startTime);
+                    gain.gain.linearRampToValueAtTime(0.5, startTime + 0.02);
+                    gain.gain.linearRampToValueAtTime(0, startTime + 0.15);
 
-                // انخفاض تدريجي سلس يعطي طابعاً عقلانياً ورزيناً للتنبيه
-                osc1.frequency.exponentialRampToValueAtTime(130.81, now + 0.6);
-                osc2.frequency.exponentialRampToValueAtTime(196.00, now + 0.6);
+                    osc.connect(gain);
+                    gain.connect(audioContext.destination);
 
-                // غلاف الصوت (Envelope): هجوم ناعم (Soft Attack) وتلاشي تدريجي هادئ
-                gain.gain.setValueAtTime(0.001, now);
-                gain.gain.exponentialRampToValueAtTime(0.25, now + 0.08);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.15);
+                }
 
-                osc1.connect(gain);
-                osc2.connect(gain);
-                gain.connect(audioContext.destination);
+                // بيبتين عاليتين متقاربتين (نغمة إشعار قياسية)
+                beep(now, 1000);
+                beep(now + 0.2, 1200);
 
-                osc1.start(now);
-                osc2.start(now);
-                osc1.stop(now + 0.6);
-                osc2.stop(now + 0.6);
             } catch (e) {
                 console.log('Audio Context waiting for user click.');
             }
